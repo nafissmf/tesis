@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const { public: { apiBase } } = useRuntimeConfig()
-const user = ref('nafis'), key = ref(''), authed = ref(false), error = ref(''), loading = ref(false), s = ref<any>(null)
+const user = ref(''), key = ref(''), authed = ref(false), error = ref(''), loading = ref(false), s = ref<any>(null)
 let timer: any
 const tab = ref<'ringkasan' | 'data' | 'pls'>('ringkasan'), page = ref(1), PER = 15
 const pct = computed(() => s.value ? Math.min(100, Math.round(s.value.total / s.value.target * 100)) : 0)

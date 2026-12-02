@@ -1,36 +1,45 @@
 # Kuesioner Digilib UNDIP
 
+Arsitektur: `nginx` (port 80) → `/` ke frontend Nuxt, `/api` ke backend Go. Frontend dan API satu origin, jadi tidak perlu CORS atau URL API di frontend. Semua konfigurasi dari `.env`.
+
 ## Menjalankan dengan Docker
 
-Aplikasi menggunakan MySQL container yang sudah Anda jalankan; Docker Compose ini **tidak** membuat container database baru. Pastikan container MySQL memublikasikan port ke Windows host, misalnya `3306:3306`, lalu impor `init.sql` sekali saja.
+MySQL tidak dibuat oleh compose. Impor `init.sql` sekali ke MySQL Anda, dan pastikan network MySQL (`DB_NETWORK`) sudah ada.
 
-1. Salin `.env.example` menjadi `.env` dan sesuaikan `MYSQL_DSN` dengan user, password, serta port container MySQL Anda.
-2. Setelah Docker Desktop aktif, jalankan dari folder proyek:
-
-```powershell
+```bash
+cp .env.example .env            # development
+cp .env.example.prod .env       # production (ganti semua CHANGE_ME)
 docker compose up --build -d
+docker compose logs -f
 ```
 
-Buka `http://localhost:3000`. Frontend berjalan dalam mode produksi, sehingga responden tidak akan melihat layar pemuatan Nuxt/development. Untuk memantau log: `docker compose logs -f`.
+Buka `http://localhost` (atau `SERVER_NAME` / `HTTP_PORT` sesuai `.env`).
 
-Jika MySQL Anda tidak memublikasikan port tetapi berada di Docker network tertentu, beri tahu nama network-nya agar konfigurasi API dapat dihubungkan langsung ke network tersebut.
+## Variabel .env
 
-## Menjalankan tanpa Docker
+| Variabel | Keterangan |
+|---|---|
+| `DB_HOST` `DB_PORT` `DB_NAME` `DB_USER` `DB_PASSWORD` | Koneksi MySQL. `MYSQL_DSN` opsional menimpa semuanya |
+| `DB_NETWORK` | Docker network tempat MySQL berada |
+| `ADMIN_USER` `ADMIN_KEY` | Login admin (wajib) |
+| `IP_HASH_SALT` | Salt hash IP responden (wajib) |
+| `TARGET_RESPONDEN` | Target jumlah responden di dashboard |
+| `TZ` | Timezone, default `Asia/Jakarta` |
+| `CORS_ORIGIN` | Kosongkan bila lewat nginx |
+| `NUXT_PUBLIC_API_BASE` | Kosong = same-origin |
+| `HTTP_PORT` `SERVER_NAME` `CLIENT_MAX_BODY_SIZE` `PROXY_READ_TIMEOUT` | Nginx |
 
-Impor `init.sql` ke MySQL, lalu sesuaikan `MYSQL_DSN` bila kredensial database Anda berbeda.
+Backend berhenti saat start bila `ADMIN_USER`, `ADMIN_KEY`, `IP_HASH_SALT`, atau `DB_*` belum diisi.
 
-```powershell
-cd backend
-go mod tidy
-go run .
+## Production
+
+- HTTPS: terminasi TLS di reverse proxy/Cloudflare di depan nginx (arahkan ke `HTTP_PORT`), atau tambahkan sertifikat ke `nginx/nginx.conf`.
+- Hanya nginx yang mempublikasikan port; `api` dan `web` hanya terbuka di network internal.
+- Gunakan user MySQL khusus aplikasi, bukan `root`.
+
+## Tanpa Docker
+
+```bash
+cd backend && export $(grep -v '^#' ../.env | xargs) && go run .
+cd frontend && npm install && npm run dev   # /api diproksikan ke BACKEND_URL
 ```
-
-Di terminal lain:
-
-```powershell
-cd frontend
-npm.cmd install
-npm.cmd run dev
-```
-
-Frontend berjalan di `http://localhost:3000` dan API Go di `http://localhost:8080`.

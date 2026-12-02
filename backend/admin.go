@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"github.com/go-sql-driver/mysql"
 	"net/http"
-	"os"
 	"strconv"
 	"time"
 )
@@ -23,8 +22,7 @@ type kv struct {
 // adminOnly menolak request tanpa header X-Admin-Key yang cocok dengan ADMIN_KEY.
 func adminOnly(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		key := os.Getenv("ADMIN_KEY")
-		user := env("ADMIN_USER", "nafis")
+		key, user := cfg.AdminKey, cfg.AdminUser
 		if key == "" || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Admin-Key")), []byte(key)) != 1 || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Admin-User")), []byte(user)) != 1 {
 			jsonResponse(w, http.StatusUnauthorized, map[string]string{"error": "Username atau password salah."})
 			return
@@ -73,7 +71,7 @@ func adminStats(w http.ResponseWriter, r *http.Request) {
 		}
 		res[k] = v
 	}
-	target, _ := strconv.Atoi(env("TARGET_RESPONDEN", "267"))
+	target := cfg.TargetRespond
 	res["target"] = target
 
 	rows, err := db.Query("SELECT nama,nim,jurusan,fakultas,DATE_FORMAT(submitted_at,'%Y-%m-%d %H:%i') FROM respondents ORDER BY submitted_at DESC, id DESC LIMIT 15")

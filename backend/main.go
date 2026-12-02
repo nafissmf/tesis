@@ -40,9 +40,9 @@ type item struct {
 var db *sql.DB
 
 func main() {
-	dsn := env("MYSQL_DSN", "root:root@tcp(127.0.0.1:3306)/db_kuesioner_nafis?parseTime=true&charset=utf8mb4&loc=Asia%2FBangkok")
+	loadConfig()
 	var err error
-	db, err = sql.Open("mysql", dsn)
+	db, err = sql.Open("mysql", cfg.DSN)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -62,9 +62,8 @@ func main() {
 	mux.HandleFunc("GET /api/admin/respondents", adminOnly(adminList))
 	mux.HandleFunc("PUT /api/admin/respondents/{id}", adminOnly(adminUpdate))
 	mux.HandleFunc("DELETE /api/admin/respondents/{id}", adminOnly(adminDelete))
-	addr := env("PORT", "8080")
-	log.Printf("API berjalan di http://localhost:%s", addr)
-	log.Fatal(http.ListenAndServe(":"+addr, cors(mux)))
+	log.Printf("API berjalan di port %s", cfg.Port)
+	log.Fatal(http.ListenAndServe(":"+cfg.Port, cors(mux)))
 }
 
 func health(w http.ResponseWriter, r *http.Request) {
@@ -110,11 +109,7 @@ func createRespondent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
-	ip := r.Header.Get("X-Forwarded-For")
-	if ip == "" {
-		ip, _, _ = net.SplitHostPort(r.RemoteAddr)
-	}
-	hash := sha256.Sum256([]byte(ip + env("IP_HASH_SALT", "ganti-dengan-rahasia")))
+	hash := sha256.Sum256([]byte(clientIP(r) + cfg.IPHashSalt))
 	result, err := tx.ExecContext(ctx, `INSERT INTO respondents (nama,nim,jurusan,fakultas,jenis_kelamin,jenjang,frekuensi,lama_pakai,consent,ip_hash) VALUES (?,?,?,?,?,?,?,?,?,?)`, input.Nama, input.NIM, input.Jurusan, input.Fakultas, input.JenisKelamin, input.Jenjang, input.Frekuensi, input.LamaPakai, input.Consent, hex.EncodeToString(hash[:]))
 	if err != nil {
 		var mysqlErr *mysql.MySQLError
@@ -168,12 +163,15 @@ func validate(x respondent) error {
 
 func cors(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", env("CORS_ORIGIN", "https://kuesioner.dpupkundip.my.id/"))
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Admin-Key, X-Admin-User")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-		if r.Method == http.MethodOptions {
-			w.WriteHeader(http.StatusNoContent)
-			return
+		// Di balik nginx (same-origin) CORS tidak diperlukan; header hanya dikirim bila CORS_ORIGIN diisi.
+		if cfg.CORSOrigin != "" {
+			w.Header().Set("Access-Control-Allow-Origin", cfg.CORSOrigin)
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Admin-Key, X-Admin-User")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+			if r.Method == http.MethodOptions {
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -195,4 +193,16 @@ func env(key, fallback string) string {
 		return value
 	}
 	return fallback
+}
+
+// clientIP mengambil IP asli dari header yang diisi nginx, lalu fallback ke RemoteAddr.
+func clientIP(r *http.Request) string {
+	if ip := strings.TrimSpace(r.Header.Get("X-Real-IP")); ip != "" {
+		return ip
+	}
+	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+		return strings.TrimSpace(strings.Split(xff, ",")[0])
+	}
+	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+	return ip
 }
