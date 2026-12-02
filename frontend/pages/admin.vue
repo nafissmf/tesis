@@ -2,7 +2,7 @@
 const { public: { apiBase } } = useRuntimeConfig()
 const user = ref('nafis'), key = ref(''), authed = ref(false), error = ref(''), loading = ref(false), s = ref<any>(null)
 let timer: any
-const tab = ref<'ringkasan' | 'data'>('ringkasan'), page = ref(1), PER = 15
+const tab = ref<'ringkasan' | 'data' | 'pls'>('ringkasan'), page = ref(1), PER = 15
 const pct = computed(() => s.value ? Math.min(100, Math.round(s.value.total / s.value.target * 100)) : 0)
 const max = (a: any[]) => Math.max(1, ...a.map(x => x.value))
 const headers = () => ({ 'X-Admin-Key': key.value, 'X-Admin-User': user.value })
@@ -31,6 +31,23 @@ const perBulan = computed(() => {
 })
 watch(q, () => { page.value = 1 })
 
+const pls = ref<any>(null), plsBusy = ref(false), plsErr = ref(''), boot = ref(5000)
+async function runPls() {
+  plsBusy.value = true; plsErr.value = ''
+  try { pls.value = await $fetch('/api/admin/pls', { baseURL: apiBase, headers: headers(), query: { boot: boot.value } }) }
+  catch (e: any) { plsErr.value = e?.data?.error || 'Perhitungan gagal.' } finally { plsBusy.value = false }
+}
+const f2lbl = (v: number) => v >= 0.35 ? 'besar' : v >= 0.15 ? 'sedang' : v >= 0.02 ? 'kecil' : 'tidak ada'
+const r2lbl = (v: number) => v >= 0.75 ? 'kuat' : v >= 0.5 ? 'moderat' : v > 0 ? 'lemah' : ''
+const effRows = computed(() => {
+  const out: any[] = []
+  for (const e of pls.value?.effects || []) {
+    const rows = [['Langsung', e.Direct], ['Tidak langsung', e.Indirect], ['Total', e.Total]].filter(x => (x[1] as any).Orig !== 0 || x[0] === 'Total')
+    rows.forEach((x, i) => out.push({ key: e.From + e.To + x[0], from: e.From, to: e.To, jenis: x[0], s: x[1], span: i === 0 ? rows.length : 0 }))
+  }
+  return out
+})
+const pv = (p: number) => p < 0.001 ? '< 0.001' : p.toFixed(3)
 async function load() {
   loading.value = true
   try {
@@ -101,6 +118,7 @@ useHead({ title: 'Dashboard Admin' })
           <nav class="a-tabs">
             <button :class="{ on: tab === 'ringkasan' }" @click="tab = 'ringkasan'">📊 Ringkasan</button>
             <button :class="{ on: tab === 'data' }" @click="tab = 'data'">👥 Data Responden</button>
+            <button :class="{ on: tab === 'pls' }" @click="tab = 'pls'; if (!pls) runPls()">🧮 SmartPLS</button>
           </nav>
         </div>
       </header>
@@ -185,6 +203,137 @@ useHead({ title: 'Dashboard Admin' })
               </div>
             </div>
           </section>
+        </template>
+
+        <!-- ===== SMARTPLS ===== -->
+        <template v-else-if="tab === 'pls'">
+          <div class="a-tool">
+            <div><h2>Perhitungan PLS-SEM</h2><p>Dihitung langsung dari data di database · model sama dengan file SmartPLS Anda</p></div>
+            <div class="a-plsbar">
+              <select v-model.number="boot" class="a-search" style="width:auto"><option :value="1000">1000 sampel bootstrap</option><option :value="5000">5000 sampel bootstrap</option><option :value="10000">10000 sampel bootstrap</option></select>
+              <button class="a-btn a-primary" :disabled="plsBusy" @click="runPls">{{ plsBusy ? 'Menghitung...' : '🔄 Hitung ulang' }}</button>
+            </div>
+          </div>
+          <p v-if="plsErr" class="a-card a-err">{{ plsErr }}</p>
+          <section v-if="!pls && plsBusy" class="a-card">Menghitung, mohon tunggu...</section>
+          <template v-if="pls">
+            <section class="a-card a-note">
+              <b>{{ pls.n }}</b> responden dengan jawaban lengkap dipakai · algoritma PLS (path weighting, mode A reflektif, stop 10⁻⁷) · bootstrap <b>{{ pls.boot }}</b> sampel.
+              Responden tanpa jawaban lengkap otomatis tidak ikut dihitung.
+            </section>
+
+            <section class="a-card">
+              <div class="a-card-h"><h3>1. Koefisien jalur &amp; uji hipotesis</h3><span>signifikan jika p &lt; 0.05 atau |t| &gt; 1.96</span></div>
+              <div class="a-scroll"><table class="a-table">
+                <thead><tr><th>Jalur</th><th>Koefisien (β)</th><th>Rata-rata boot</th><th>Std. dev</th><th>t-statistik</th><th>p-value</th><th>CI 95%</th><th>f²</th><th>VIF</th><th>Hasil</th></tr></thead>
+                <tbody><tr v-for="p in pls.paths" :key="p.From + p.To">
+                  <td><b>{{ p.From }}</b> → <b>{{ p.To }}</b></td><td>{{ p.Beta }}</td><td>{{ p.Mean }}</td><td>{{ p.SD }}</td><td>{{ p.T }}</td><td>{{ pv(p.P) }}</td>
+                  <td>{{ p.CILow }} … {{ p.CIHigh }}</td><td>{{ p.F2 }} <small class="a-muted">({{ f2lbl(p.F2) }})</small></td><td>{{ p.VIF }}</td>
+                  <td><span class="a-chip" :class="p.P < 0.05 ? 'hi' : 'lo'">{{ p.P < 0.05 ? 'Diterima' : 'Ditolak' }}</span></td>
+                </tr></tbody>
+              </table></div>
+            </section>
+
+            <section class="a-card">
+              <div class="a-card-h"><h3>2. R² &amp; reliabilitas konstruk</h3><span>Alpha &amp; CR ≥ 0.70 · AVE ≥ 0.50</span></div>
+              <div class="a-scroll"><table class="a-table">
+                <thead><tr><th>Konstruk</th><th>Indikator</th><th>Cronbach alpha</th><th>rho_A</th><th>Composite Reliability (rho_C)</th><th>AVE</th><th>R²</th><th>R² adjusted</th></tr></thead>
+                <tbody><tr v-for="r in pls.reliability" :key="r.Name">
+                  <td><b>{{ r.Name }}</b></td><td>{{ r.Items }}</td>
+                  <td><span class="a-chip" :class="r.Alpha >= 0.7 ? 'hi' : 'lo'">{{ r.Alpha }}</span></td>
+                  <td><span class="a-chip" :class="r.RhoA >= 0.7 ? 'hi' : 'lo'">{{ r.RhoA }}</span></td>
+                  <td><span class="a-chip" :class="r.RhoC >= 0.7 ? 'hi' : 'lo'">{{ r.RhoC }}</span></td>
+                  <td><span class="a-chip" :class="r.AVE >= 0.5 ? 'hi' : 'lo'">{{ r.AVE }}</span></td>
+                  <td>{{ r.R2 || '-' }} <small class="a-muted">{{ r2lbl(r.R2) }}</small></td><td>{{ r.R2Adj || '-' }}</td>
+                </tr></tbody>
+              </table></div>
+            </section>
+
+            <section class="a-card">
+              <div class="a-card-h"><h3>3. Outer loading &amp; VIF indikator</h3><span>loading ≥ 0.70 · VIF &lt; 5</span></div>
+              <div class="a-scroll tall"><table class="a-table">
+                <thead><tr><th>Indikator</th><th>Konstruk</th><th>Outer loading</th><th>t-statistik</th><th>p-value</th><th>VIF</th><th>Q²</th></tr></thead>
+                <tbody><tr v-for="l in pls.loadings" :key="l.Code">
+                  <td><b>{{ l.Code }}</b></td><td>{{ l.Construct }}</td>
+                  <td><span class="a-chip" :class="l.Loading >= 0.7 ? 'hi' : 'lo'">{{ l.Loading }}</span></td>
+                  <td>{{ l.Boot.T }}</td><td>{{ pv(l.Boot.P) }}</td>
+                  <td><span class="a-chip" :class="l.VIF < 5 ? 'hi' : 'lo'">{{ l.VIF }}</span></td>
+                  <td>{{ pls.q2_indicator[l.Code] ?? '-' }}</td>
+                </tr></tbody>
+              </table></div>
+            </section>
+
+            <section class="a-card">
+              <div class="a-card-h"><h3>4. Validitas diskriminan</h3><span>Fornell-Larcker: diagonal (√AVE) harus lebih besar dari korelasi lain</span></div>
+              <div class="a-scroll"><table class="a-table mat">
+                <thead><tr><th></th><th v-for="n in pls.names" :key="n">{{ n }}</th></tr></thead>
+                <tbody><tr v-for="(row, i) in pls.fornell_larcker" :key="i"><th>{{ pls.names[i] }}</th>
+                  <td v-for="(v, j) in row" :key="j" :class="{ diag: i === j }">{{ i >= j ? v : '' }}</td></tr></tbody>
+              </table></div>
+              <div class="a-card-h" style="margin-top:26px"><h3>HTMT</h3><span>nilai &lt; 0.90 menandakan validitas diskriminan terpenuhi</span></div>
+              <div class="a-scroll"><table class="a-table mat">
+                <thead><tr><th></th><th v-for="n in pls.names" :key="n">{{ n }}</th></tr></thead>
+                <tbody><tr v-for="(row, i) in pls.htmt" :key="i"><th>{{ pls.names[i] }}</th>
+                  <td v-for="(v, j) in row" :key="j" :class="i > j ? (v < 0.9 ? 'good' : 'bad') : ''">{{ i > j ? v : '' }}</td></tr></tbody>
+              </table></div>
+            </section>
+
+            <section class="a-card">
+              <div class="a-card-h"><h3>5. Cross loading</h3><span>tiap indikator harus paling tinggi pada konstruknya sendiri</span></div>
+              <div class="a-scroll tall"><table class="a-table mat">
+                <thead><tr><th></th><th v-for="n in pls.names" :key="n">{{ n }}</th></tr></thead>
+                <tbody><tr v-for="l in pls.loadings" :key="l.Code"><th>{{ l.Code }}</th>
+                  <td v-for="n in pls.names" :key="n" :class="n === l.Construct ? 'diag' : ''">{{ l.Cross[n] }}</td></tr></tbody>
+              </table></div>
+            </section>
+
+            <section class="a-card">
+              <div class="a-card-h"><h3>6. Efek langsung, tidak langsung &amp; total</h3><span>dengan bootstrap · signifikan jika p &lt; 0.05</span></div>
+              <div class="a-scroll tall"><table class="a-table">
+                <thead><tr><th>Dari → Ke</th><th>Jenis</th><th>Efek</th><th>Std. dev</th><th>t-statistik</th><th>p-value</th><th>CI 95%</th></tr></thead>
+                <tbody><tr v-for="r in effRows" :key="r.key">
+                  <td v-if="r.span" :rowspan="r.span"><b>{{ r.from }}</b> → <b>{{ r.to }}</b></td>
+                  <td>{{ r.jenis }}</td><td><b>{{ r.s.Orig }}</b></td><td>{{ r.s.SD }}</td><td>{{ r.s.T }}</td>
+                  <td><span class="a-chip" :class="r.s.P < 0.05 ? 'hi' : 'lo'">{{ pv(r.s.P) }}</span></td><td>{{ r.s.Lo }} … {{ r.s.Hi }}</td>
+                </tr></tbody>
+              </table></div>
+            </section>
+
+            <section class="a-card">
+              <div class="a-card-h"><h3>7. Efek tidak langsung spesifik</h3><span>setiap lintasan mediasi, dengan bootstrap</span></div>
+              <div class="a-scroll"><table class="a-table">
+                <thead><tr><th>Lintasan</th><th>Efek</th><th>Std. dev</th><th>t-statistik</th><th>p-value</th><th>CI 95%</th></tr></thead>
+                <tbody><tr v-for="s in pls.specific" :key="s.Path">
+                  <td>{{ s.Path }}</td><td><b>{{ s.Stat.Orig }}</b></td><td>{{ s.Stat.SD }}</td><td>{{ s.Stat.T }}</td>
+                  <td><span class="a-chip" :class="s.Stat.P < 0.05 ? 'hi' : 'lo'">{{ pv(s.Stat.P) }}</span></td><td>{{ s.Stat.Lo }} … {{ s.Stat.Hi }}</td>
+                </tr></tbody>
+              </table></div>
+            </section>
+
+            <section class="a-card">
+              <div class="a-card-h"><h3>8. Predictive relevance (Q²)</h3><span>blindfolding, omission distance 7 · Q² &gt; 0 berarti model punya relevansi prediktif</span></div>
+              <div class="a-scroll"><table class="a-table">
+                <thead><tr><th>Konstruk</th><th>SSO</th><th>SSE</th><th>Q² (=1−SSE/SSO)</th><th>Keterangan</th></tr></thead>
+                <tbody><tr v-for="q in pls.q2" :key="q.Name"><td><b>{{ q.Name }}</b></td><td>{{ q.SSO }}</td><td>{{ q.SSE }}</td>
+                  <td><span class="a-chip" :class="q.Q2 > 0 ? 'hi' : 'lo'">{{ q.Q2 }}</span></td>
+                  <td class="a-muted">{{ q.Q2 >= 0.5 ? 'besar' : q.Q2 >= 0.25 ? 'sedang' : q.Q2 > 0 ? 'kecil' : 'tidak relevan' }}</td></tr></tbody>
+              </table></div>
+            </section>
+
+            <section class="a-card">
+              <div class="a-card-h"><h3>9. Model fit</h3><span>SRMR &lt; 0.08 baik · NFI mendekati 1 semakin baik</span></div>
+              <div class="a-scroll"><table class="a-table">
+                <thead><tr><th>Ukuran</th><th>Saturated model</th><th>Estimated model</th></tr></thead>
+                <tbody>
+                  <tr><td><b>SRMR</b></td><td><span class="a-chip" :class="pls.fit_saturated.SRMR < 0.08 ? 'hi' : 'lo'">{{ pls.fit_saturated.SRMR }}</span></td><td><span class="a-chip" :class="pls.fit_estimated.SRMR < 0.08 ? 'hi' : 'lo'">{{ pls.fit_estimated.SRMR }}</span></td></tr>
+                  <tr><td><b>d_ULS</b></td><td>{{ pls.fit_saturated.DULS }}</td><td>{{ pls.fit_estimated.DULS }}</td></tr>
+                  <tr><td><b>Chi-square</b></td><td>{{ pls.fit_saturated.Chi2 }}</td><td>{{ pls.fit_estimated.Chi2 }}</td></tr>
+                  <tr><td><b>NFI</b></td><td>{{ pls.fit_saturated.NFI }}</td><td>{{ pls.fit_estimated.NFI }}</td></tr>
+                </tbody>
+              </table></div>
+              <p class="a-muted" style="margin:12px 0 0">Saturated model sama persis dengan SmartPLS. Estimated model selisihnya kecil karena pendekatan matriks implied sedikit berbeda (SRMR ±0.0003). d_G tidak ditampilkan.</p>
+            </section>
+          </template>
         </template>
 
         <!-- ===== DATA ===== -->
@@ -360,6 +509,10 @@ button{font-family:inherit}
 .a-table td{padding:12px 16px;border-top:1px solid #eef2f6;white-space:nowrap}.a-table td.r{text-align:right}
 .a-table tbody tr:hover{background:#f7fafc}
 .a-who{display:flex;align-items:center;gap:12px}
+.a-plsbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.a-note{font-size:.9rem;color:#486581;background:#f0fdfa;border:1px solid #99f6e4}
+.a-table.mat th,.a-table.mat td{text-align:center;padding:9px 12px}.a-table.mat tbody th{text-align:left;background:#f8fafc;color:#14233b;font-size:.82rem;text-transform:none;letter-spacing:0}
+.a-table.mat td.diag{background:#e0f2fe;font-weight:800}.a-table.mat td.good{background:#dcfce7;color:#15803d}.a-table.mat td.bad{background:#ffe4e6;color:#be123c;font-weight:800}
 .a-pill{background:#e0e7ff;color:#3730a3;padding:3px 11px;border-radius:99px;font-weight:700;font-size:.8rem}
 .a-chip{padding:3px 11px;border-radius:99px;font-weight:800;font-size:.8rem}
 .a-chip.none{background:#eef2f6;color:#94a3b8}

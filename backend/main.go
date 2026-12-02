@@ -58,6 +58,7 @@ func main() {
 	mux.HandleFunc("POST /api/respondents", createRespondent)
 	mux.HandleFunc("GET /api/admin/stats", adminOnly(adminStats))
 	mux.HandleFunc("GET /api/admin/export", adminOnly(adminExport))
+	mux.HandleFunc("GET /api/admin/pls", adminOnly(adminPLS))
 	mux.HandleFunc("GET /api/admin/respondents", adminOnly(adminList))
 	mux.HandleFunc("PUT /api/admin/respondents/{id}", adminOnly(adminUpdate))
 	mux.HandleFunc("DELETE /api/admin/respondents/{id}", adminOnly(adminDelete))
