@@ -40,7 +40,7 @@ type item struct {
 var db *sql.DB
 
 func main() {
-	dsn := env("MYSQL_DSN", "root:root@tcp(127.0.0.1:3306)/db_kuisioner?parseTime=true&charset=utf8mb4&loc=Asia%2FBangkok")
+	dsn := env("MYSQL_DSN", "root:root@tcp(127.0.0.1:3306)/db_kuesioner_nafis?parseTime=true&charset=utf8mb4&loc=Asia%2FBangkok")
 	var err error
 	db, err = sql.Open("mysql", dsn)
 	if err != nil {

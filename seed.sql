@@ -1,4 +1,4 @@
-USE db_kuisioner;
+USE db_kuesioner_nafis;
 -- Seeder dibuat otomatis oleh data/build-seed.js. Nama di PDF masih asli: ganti sebelum dipublikasikan.
 SET FOREIGN_KEY_CHECKS=0;
 TRUNCATE answers;

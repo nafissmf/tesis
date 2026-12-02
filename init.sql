@@ -1,6 +1,6 @@
-CREATE DATABASE IF NOT EXISTS db_kuisioner
+CREATE DATABASE IF NOT EXISTS db_kuesioner_nafis
   CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE db_kuisioner;
+USE db_kuesioner_nafis;
 
 CREATE TABLE IF NOT EXISTS respondents (
   id            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
