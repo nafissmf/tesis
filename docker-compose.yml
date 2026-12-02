@@ -23,7 +23,7 @@ services:
       context: ./frontend
     container_name: kuesioner-web
     environment:
-      NUXT_PUBLIC_API_BASE: ${NUXT_PUBLIC_API_BASE:-http://localhost:8080}
+      NUXT_PUBLIC_API_BASE: ${NUXT_PUBLIC_API_BASE:-http://100.111.152.3:8080}
     ports:
       - "3002:3000"
     depends_on:
