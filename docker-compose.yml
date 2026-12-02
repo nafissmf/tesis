@@ -32,23 +32,28 @@ services:
       - api
     restart: unless-stopped
 
-  # nginx:
-  #   image: nginx:1.27-alpine
-  #   container_name: kuesioner-nginx
-  #   environment:
-  #     SERVER_NAME: ${SERVER_NAME:-_}
-  #     CLIENT_MAX_BODY_SIZE: ${CLIENT_MAX_BODY_SIZE:-2m}
-  #     PROXY_READ_TIMEOUT: ${PROXY_READ_TIMEOUT:-60s}
-  #   volumes:
-  #     - ./nginx/nginx.conf:/etc/nginx/templates/default.conf.template:ro
-  #   ports:
-  #     - "${HTTP_PORT:-80}:80"
-  #   depends_on:
-  #     - web
-  #     - api
-  #   restart: unless-stopped
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: kuesioner-nginx
+    environment:
+      SERVER_NAME: ${SERVER_NAME:-_}
+      CLIENT_MAX_BODY_SIZE: ${CLIENT_MAX_BODY_SIZE:-2m}
+      PROXY_READ_TIMEOUT: ${PROXY_READ_TIMEOUT:-60s}
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/templates/default.conf.template:ro
+    # Tanpa port host: port 80/443 server dipegang global_nginx_proxy.
+    # nginx ini hanya bergabung ke network gateway agar bisa dijangkau global proxy via "kuesioner-nginx:80".
+    networks: [default, gateway]
+    depends_on:
+      - web
+      - api
+    restart: unless-stopped
 
 networks:
+  # Network yang dipakai global_nginx_proxy (GATEWAY_NETWORK). Cek: docker inspect global_nginx_proxy
+  gateway:
+    name: ${GATEWAY_NETWORK:-global-gateway}
+    external: true
   # Network tempat container MySQL berada (DB_NETWORK). Harus sudah ada: docker network create <nama>
   db:
     name: ${DB_NETWORK:-app-bridge}

@@ -13,7 +13,7 @@ docker compose up --build -d
 docker compose logs -f
 ```
 
-Buka `http://localhost` (atau `SERVER_NAME` / `HTTP_PORT` sesuai `.env`).
+Nginx project tidak membuka port host; akses lewat `global_nginx_proxy` (lihat Production).
 
 ## Variabel .env
 
@@ -27,14 +27,14 @@ Buka `http://localhost` (atau `SERVER_NAME` / `HTTP_PORT` sesuai `.env`).
 | `TZ` | Timezone, default `Asia/Jakarta` |
 | `CORS_ORIGIN` | Kosongkan bila lewat nginx |
 | `NUXT_PUBLIC_API_BASE` | Kosong = same-origin |
-| `HTTP_PORT` `SERVER_NAME` `CLIENT_MAX_BODY_SIZE` `PROXY_READ_TIMEOUT` | Nginx |
+| `GATEWAY_NETWORK` `SERVER_NAME` `CLIENT_MAX_BODY_SIZE` `PROXY_READ_TIMEOUT` | Nginx |
 
 Backend berhenti saat start bila `ADMIN_USER`, `ADMIN_KEY`, `IP_HASH_SALT`, atau `DB_*` belum diisi.
 
 ## Production
 
-- HTTPS: terminasi TLS di reverse proxy/Cloudflare di depan nginx (arahkan ke `HTTP_PORT`), atau tambahkan sertifikat ke `nginx/nginx.conf`.
-- Hanya nginx yang mempublikasikan port; `api` dan `web` hanya terbuka di network internal.
+- Server memakai `global_nginx_proxy` di port 80/443. Nginx project ini tidak membuka port host; pasang `deploy/global-nginx-kuesioner.conf` di global proxy dan samakan `GATEWAY_NETWORK` dengan network-nya.
+- `api` dan `web` hanya terbuka di network internal project.
 - Gunakan user MySQL khusus aplikasi, bukan `root`.
 
 ## Tanpa Docker
