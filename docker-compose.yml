@@ -7,7 +7,7 @@ services:
       # Ganti melalui file .env bila user/password/port MySQL Anda berbeda.
       # host.docker.internal merujuk ke port MySQL container yang dipublikasikan ke Windows host.
       MYSQL_DSN: ${MYSQL_DSN:-root:root@tcp(host.docker.internal:3306)/db_kuesioner_nafis?parseTime=true&charset=utf8mb4&loc=Asia%2FBangkok}
-      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://100.111.152.3:3002}
       IP_HASH_SALT: ${IP_HASH_SALT:-ganti-rahasia-ini}
       ADMIN_USER: ${ADMIN_USER:-nafis}
       ADMIN_KEY: ${ADMIN_KEY:-ganti-kunci-admin}
